@@ -1,6 +1,37 @@
 import p5 from "p5";
 import { ParamsValue } from "@bvk/lsystem";
 
+// Read the nth param as a number, or undefined if it's missing / not a number.
+const numParam = (params: ParamsValue | undefined, i: number): number | undefined => {
+  if (!params || params[i] === undefined) return undefined;
+  const n = parseFloat(params[i] as string);
+  return isNaN(n) ? undefined : n;
+}
+
+// E or E(size): circle of the given size (default length when no size given).
+// It uses whatever color the last # set (outline only if # hasn't been used).
+const drawCircle = (p: p5, l: number, params: ParamsValue | undefined) => {
+  const size = numParam(params, 0) ?? l;
+  p.ellipse(0, 0, size, size);
+}
+
+// #(hue, sat, bright): set the color for everything drawn after it
+// (lines and circle fills). sat and bright default to 100.
+// A plain # with no params resets to black lines and unfilled circles.
+// Like line width, the color is undone by ].
+const setColor = (p: p5, params: ParamsValue | undefined) => {
+  const h = numParam(params, 0);
+  if (h === undefined) {
+    p.stroke(0, 0, 0);
+    p.noFill();
+    return;
+  }
+  const s = numParam(params, 1) ?? 100;
+  const b = numParam(params, 2) ?? 100;
+  p.stroke(h, s, b);
+  p.fill(h, s, b);
+}
+
 export const draw2DChar = (p : p5, char: string, l: number, a: number, params: ParamsValue | undefined) => {
   if (!p) return;
   switch (char) {
@@ -24,7 +55,7 @@ export const draw2DChar = (p : p5, char: string, l: number, a: number, params: P
       p.pop();
       break;
     case "E":
-      p.ellipse(0, 0, l, l);
+      drawCircle(p, l, params);
       break;
     case "!":
       p.strokeWeight(l)
@@ -33,13 +64,7 @@ export const draw2DChar = (p : p5, char: string, l: number, a: number, params: P
       p.rotate(Math.random() * a);
       break;
     case "#":
-      if (!l || l == 0) p.stroke(0, 0, 0);
-      else {
-        let h = params && params[0] ? parseFloat(params[0] as string) : 0;
-        let s = params && params[1] ? parseFloat(params[1] as string) : 100;
-        let b = params && params[2] ? parseFloat(params[2] as string) : 100;
-        p.stroke(h, s, b);
-      }
+      setColor(p, params);
       break;
     default:
       //console.log(char + " isn't turtle command");
@@ -88,11 +113,7 @@ export const draw3DChar = (p: p5, char: string, l: number, a: number, params: Pa
       p.rotateY(-a);
       break;
     case "E":
-      if (params && params[1]) {
-        p.fill(parseFloat(params[1] as string), 100,100 );
-      }
-      p.ellipse(0, 0, l, l);
-      p.noFill();
+      drawCircle(p, l, params);
       break;
     case "!":
       p.strokeWeight(l)
@@ -103,7 +124,7 @@ export const draw3DChar = (p: p5, char: string, l: number, a: number, params: Pa
       p.rotateZ(Math.random() * a);
       break;
     case "#":
-      p.stroke(l, 100, 100);
+      setColor(p, params);
       break;
     case "M":
       draw3DModel(p, params)
