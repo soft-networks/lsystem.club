@@ -152,6 +152,21 @@ em {
 
 .narrow.centered {
   margin: 0 auto;
+  padding-left: var(--s0);
+  padding-right: var(--s0);
+}
+
+@media (max-width: 600px) {
+  .header-surface.horizontal-stack.large {
+    --spacingLeft: var(--s0);
+  }
+  h1 {
+    font-size: var(--s1);
+    margin-top: var(--s1);
+  }
+  h2 {
+    font-size: calc(1.15 * var(--s0));
+  }
 }
 
 
