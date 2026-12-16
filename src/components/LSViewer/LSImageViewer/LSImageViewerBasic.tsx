@@ -213,9 +213,7 @@ export default class LSImageViewerBasic< S extends LSImageViewerBasicState = LSI
     center = [center[0] + panX, center[1] + panY];
     this.setState({localCenter: center})
   }
-  // Navigation for the viewer toolbar (LSViewerController renders the buttons)
-  zoomIn = () => this.handleZoom(+0.2);
-  zoomOut = () => this.handleZoom(-0.2);
+  // Shown by the viewer toolbar's "?" (LSViewerController)
   navigationHint = "drag to pan · scroll to zoom · double-click to reset";
   render() {
     return (

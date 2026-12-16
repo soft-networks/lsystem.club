@@ -183,11 +183,8 @@ const LSViewerController: React.FunctionComponent<LSViewerControllerProps> = (pr
             <div className="gray subtext padded:left:smallest">(⌘+/)</div>
           </div>
           {resolvedViewerType !== "text" && (
-            <div className="horizontal-stack">
-              <span>zoom:</span>
-              <div className="clickable" onClick={() => viewerRef.current?.zoomIn()}>+</div>
-              <div className="clickable" onClick={() => viewerRef.current?.zoomOut()}>-</div>
-              <div className="clickable" onClick={() => viewerRef.current?.resetView()}>reset</div>
+            <div className="clickable" onClick={() => viewerRef.current?.resetView()}>
+              reset zoom
             </div>
           )}
           {resolvedViewerType !== "text" && (
@@ -223,8 +220,6 @@ export default LSViewerController;
 
 /** What the toolbar needs from the 2D and 3D image viewers */
 interface ViewerNavigation {
-  zoomIn(): void;
-  zoomOut(): void;
   resetView(): void;
   navigationHint: string;
 }

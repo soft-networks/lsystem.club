@@ -231,9 +231,7 @@ export default class LSImageViewerThree extends React.Component<LSImageViewerThr
     this.requestRender();
   };
 
-  // Navigation for the viewer toolbar (LSViewerController renders the buttons)
-  zoomIn = () => this.zoomBy(1 / 1.2);
-  zoomOut = () => this.zoomBy(1.2);
+  // Shown by the viewer toolbar's "?" (LSViewerController)
   navigationHint = "drag to orbit · right- or shift-drag to pan · scroll to zoom · double-click to reset";
 
   render() {
