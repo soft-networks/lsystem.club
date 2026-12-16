@@ -1,14 +1,6 @@
 /* ./worker/custom.d.ts */
-declare module 'comlink-loader!*' {
-  class WebpackWorker extends Worker {
-    constructor();
-
-    // Add any custom functions to this class.
-    // Make note that the return type needs to be wrapped in a promise.
-    processData(data: string): Promise<string>;
-    createLSOffThread(LS: LSProps): Promise<Axiom[]>
-    iterateLSOffThread(LS: LSystem): Promise<Axiom>
-  }
-
-  export = WebpackWorker;
+// worker-loader (2.x) exports a factory that starts the worker
+declare module "worker-loader!*" {
+  const createWorker: () => Worker;
+  export default createWorker;
 }

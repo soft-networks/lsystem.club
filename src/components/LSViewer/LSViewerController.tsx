@@ -1,14 +1,16 @@
 import React, { CSSProperties, useCallback, useMemo, useRef, useState } from "react";
-import LSystem, { Axiom } from "@bvk/lsystem";
+import LSystem from "@bvk/lsystem";
 import { completeGfxProps, GFXProps, renderTypes } from "../../lib/utils";
 import LSImageViewer2D from "./LSImageViewer/LSImageViewer2D";
-import LSImageViewer3D from "./LSImageViewer/LSImageViewer3D";
+import LSImageViewerThree from "./LSImageViewer/LSImageViewerThree";
 import { useEffect } from "react";
 import { LSTextViewer } from ".";
 import ReactDropdown from "react-dropdown";
 import RangeSlider from "../ui/RangeSlider";
 import { useHotkeys } from "react-hotkeys-hook";
 import useMeasure from "react-use-measure";
+import { dataSourceFor } from "../../lib/worker";
+import { ViewGeometry } from "./LSImageViewer/gpu3d";
 
 interface LSViewerControllerProps {
   lSystem: LSystem;
@@ -28,17 +30,22 @@ const viewerTypeDropdownOptions: { value: renderTypes; label: string }[] = [
 
 /**
  * Component to manage viewing an LSystem as an image.
- * NOTE: IF the Lsystem has not been "iterated", this component will iterate it on the main thread. It is recommended to iterate before initializing component
+ * The iterations come from dataSourceFor(lSystem): for an L-system built with createLSInWorker the letters stay in
+ * the worker, and only the shown iteration's turtle geometry (or text) is sent over. An L-system built on the main
+ * thread is iterated and interpreted on the main thread.
  * @param props
  * @returns
  */
 const LSViewerController: React.FunctionComponent<LSViewerControllerProps> = (props) => {
   //State to  update renderers
   const [viewerType, setViewerType] = useState<renderTypes>(extractViewerTypeFromProps(props.gfxProps));
-  const [currentAxiom, setCurrentAxiom] = useState<Axiom>();
-  const [allCurrentAxioms, setAllCurrentAxioms] = useState<Axiom[]>();
+  const [currentGeometry, setCurrentGeometry] = useState<ViewGeometry>();
+  const [allIterationsText, setAllIterationsText] = useState<string[]>();
   const [currentIteration, setCurrentIteration] = useState<number>(props.lSystem.iterations);
   const [currentGFXProps, setCurrentGFXProps] = useState<GFXProps>(props.gfxProps || {});
+  // The shown image viewer, for the toolbar's zoom / reset / help
+  const viewerRef = useRef<ViewerNavigation | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
   useHotkeys("ctrl+/, command+/", () => { currentlyAnimating.current ? stopIterationAnimation() : startIterationAnimation(); return false});
 
   //State to update animations
@@ -54,39 +61,53 @@ const LSViewerController: React.FunctionComponent<LSViewerControllerProps> = (pr
       return {}
     }
   }, [props.autoResize, bounds.width, bounds.height])
-  const getViewer = useCallback(() => {
-    if (currentAxiom) {
-      const viewerProps = { gfxProps: completeGfxProps({...currentGFXProps, ...currentContainerSize}), axiom: currentAxiom };
-      switch (viewerType) {
-        case "2d":
-          return <LSImageViewer2D {...viewerProps} key="controller-viewer-2d" />;
-        case "3d":
-          return <LSImageViewer3D {...viewerProps} key="controller-viewer-3d" />;
-        case "text":
-          const axiomsAsText = props.lSystem.getAllIterationsAsString();
-          return LSTextViewer(axiomsAsText);
-        case "auto":
-          const autoViewerType = getAutoViewerType(props.lSystem);
-          if (autoViewerType === "3d") {
-            return <LSImageViewer3D {...viewerProps} key="controller-viewer-3d" />;
-          } else {
-            return <LSImageViewer2D {...viewerProps} key="controller-viewer-2d" />;
-          }
-      }
-    }
-  }, [currentAxiom, currentGFXProps, currentContainerSize, viewerType, props.lSystem]);
+  const dataSource = useMemo(() => dataSourceFor(props.lSystem), [props.lSystem]);
+  const resolvedViewerType: renderTypes = viewerType === "auto" ? getAutoViewerType(props.lSystem) : viewerType;
+  const completeProps = useMemo(() => completeGfxProps(currentGFXProps), [currentGFXProps]);
 
-  //When the lsystem changes, cancel any anim timers and set current iterations + all current axioms
+  const getViewer = useCallback(() => {
+    if (resolvedViewerType === "text") {
+      return allIterationsText ? LSTextViewer(allIterationsText) : null;
+    }
+    if (currentGeometry) {
+      const viewerProps = {
+        gfxProps: completeGfxProps({ ...currentGFXProps, ...currentContainerSize }),
+        axiom: undefined,
+        geometry: currentGeometry,
+        ref: (v: ViewerNavigation | null) => { viewerRef.current = v; },
+      };
+      if (currentGeometry.dim === 3) return <LSImageViewerThree {...viewerProps} key="controller-viewer-3d" />;
+      return <LSImageViewer2D {...viewerProps} key="controller-viewer-2d" />;
+    }
+  }, [currentGeometry, allIterationsText, currentGFXProps, currentContainerSize, resolvedViewerType]);
+
+  //When the lsystem changes, cancel any anim timers and reset the current iteration
   useEffect(() => {
     if (activeInterval.current) clearTimeout(activeInterval.current);
     setCurrentIteration(props.lSystem.iterations);
-    setAllCurrentAxioms(props.lSystem.getAllIterationsAsObject());
   }, [props.lSystem, props.lSystem.iterations]);
 
-  //When the currentIteration or all current Axioms change, change current axiom (trigger-re-render)
+  //Fetch what the current view needs for the current iteration. Only the latest request wins.
+  const requestNum = useRef(0);
+  const { length, angle, strokeWeight } = completeProps;
   useEffect(() => {
-    if (allCurrentAxioms) setCurrentAxiom(allCurrentAxioms[currentIteration]);
-  }, [currentIteration, allCurrentAxioms]);
+    const req = ++requestNum.current;
+    const iteration = Math.min(currentIteration, props.lSystem.iterations);
+    if (resolvedViewerType === "text") {
+      dataSource.getAllIterationsAsString().then((t) => {
+        if (req === requestNum.current) setAllIterationsText(t);
+      });
+      return;
+    }
+    const dim = resolvedViewerType === "3d" ? 3 : 2;
+    dataSource
+      .getGeometry(iteration, dim, length, angle, strokeWeight)
+      .then((g) => {
+        if (req !== requestNum.current) return;
+        setCurrentGeometry(g);
+      })
+      .catch((e) => console.log("Could not get geometry", e));
+  }, [dataSource, currentIteration, resolvedViewerType, length, angle, strokeWeight, props.lSystem.iterations]);
 
   //If ls or gfx props change, viewer type may change
   useEffect(() => {
@@ -127,7 +148,7 @@ const LSViewerController: React.FunctionComponent<LSViewerControllerProps> = (pr
   return (
     <div className="stack no-gap">
       {!props.hideControls && (
-        <div className="toolbar horizontal-stack small edit-surface border-bottom visible-overflow">
+        <div className="toolbar horizontal-stack small edit-surface border-bottom visible-overflow" style={{ whiteSpace: "nowrap" }}>
           <div>
             <ReactDropdown
               options={viewerTypeDropdownOptions}
@@ -161,6 +182,34 @@ const LSViewerController: React.FunctionComponent<LSViewerControllerProps> = (pr
             {currentlyAnimating.current ? "stop" : "animate"}{" "}
             <div className="gray subtext padded:left:smallest">(⌘+/)</div>
           </div>
+          {resolvedViewerType !== "text" && (
+            <div className="horizontal-stack">
+              <span>zoom:</span>
+              <div className="clickable" onClick={() => viewerRef.current?.zoomIn()}>+</div>
+              <div className="clickable" onClick={() => viewerRef.current?.zoomOut()}>-</div>
+              <div className="clickable" onClick={() => viewerRef.current?.resetView()}>reset</div>
+            </div>
+          )}
+          {resolvedViewerType !== "text" && (
+            <div style={{ position: "relative" }}>
+              <div
+                className="clickable minwidth"
+                title={viewerRef.current?.navigationHint}
+                onClick={() => setShowHelp(!showHelp)}
+              >
+                ?
+              </div>
+              {showHelp && (
+                <div
+                  className="floating padded border edit-surface-light-tone gray subtext"
+                  style={{ position: "absolute", top: "100%", right: 0, zIndex: 3, width: "22ch", whiteSpace: "normal" }}
+                  onClick={() => setShowHelp(false)}
+                >
+                  {viewerRef.current?.navigationHint}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
       <div ref={measureRef} className={props.className} style={props.style}>
@@ -171,6 +220,14 @@ const LSViewerController: React.FunctionComponent<LSViewerControllerProps> = (pr
 };
 
 export default LSViewerController;
+
+/** What the toolbar needs from the 2D and 3D image viewers */
+interface ViewerNavigation {
+  zoomIn(): void;
+  zoomOut(): void;
+  resetView(): void;
+  navigationHint: string;
+}
 
 // Helper functions to automatically choose character
 function charIs3D(l: string) {
