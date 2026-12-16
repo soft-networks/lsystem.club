@@ -180,7 +180,7 @@ const LSViewerController: React.FunctionComponent<LSViewerControllerProps> = (pr
             className="clickable minwidth"
           >
             {currentlyAnimating.current ? "stop" : "animate"}{" "}
-            <div className="gray subtext padded:left:smallest">(⌘+/)</div>
+            <div className="gray subtext padded:left:smallest hide-on-mobile">(⌘+/)</div>
           </div>
           {resolvedViewerType !== "text" && (
             <div className="clickable" onClick={() => viewerRef.current?.resetView()}>

@@ -27,7 +27,21 @@ interface LSEditorProps {
   initGFXProps?: GFXProps;
   saveToLocalStorage?: string;
   className?: string;
+  onTypingChange?(typing: boolean): void;
 }
+
+type MobileTab = "code" | "controls" | "console";
+const mobileTabs: MobileTab[] = ["code", "controls", "console"];
+// Characters that are hard to reach on a phone keyboard
+const symbolKeys = ["[", "]", "(", ")", "+", "-", ":", "{", "}"];
+
+// Type into whatever text field has focus (the code editor), keeping the browser's undo history
+const insertAtCursor = (text: string) => {
+  if (!document.execCommand("insertText", false, text)) {
+    const el = document.activeElement as HTMLTextAreaElement | null;
+    if (el && typeof el.selectionStart === "number") el.setRangeText(text, el.selectionStart, el.selectionEnd, "end");
+  }
+};
 
 const defaultCode =
   "* Simple Spiral \n\n* Axiom: Start with A A\nA\n\n* Production: A becomes: F (forward), + (turn), A (repeat)\nA:F+A";
@@ -39,7 +53,14 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
   initGFXProps,
   saveToLocalStorage,
   className,
+  onTypingChange,
 }) => {
+  // Phones only: which of code / controls / console is showing, and whether the code is being typed in
+  const [mobileTab, setMobileTab] = useState<MobileTab>("code");
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    onTypingChange?.(typing);
+  }, [typing, onTypingChange]);
   const [lSystem, setLSystem] = useState<LSystem>();
   const [status, setStatus] = useState<LSStatus>();
   const [gfxProps, setGFXProps] = useState<GFXPropsComplete>(completeGfxProps(initGFXProps));
@@ -240,10 +261,10 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
   }, [currentCode, gfxProps]);
 
   return (
-    <div className={`stack no-gap ${className}`}>
-      <div className="horizontal-stack small edit-surface toolbar border-bottom">
+    <div className={`stack no-gap ls-editor mobile-tab-${mobileTab} ${typing ? "is-typing" : ""} ${className}`}>
+      <div className="horizontal-stack small edit-surface toolbar border-bottom editor-actions">
         <div className="clickable" onClick={() => runLS()}>
-          grow now<div className="gray subtext padded:left:smallest">(⌘+⏎)</div>
+          grow now<div className="gray subtext padded:left:smallest hide-on-mobile">(⌘+⏎)</div>
         </div>
         <div className="clickable" onClick={() => copyCurrentCode()}>
           share link
@@ -252,7 +273,26 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
           save to favorites
         </div>
       </div>
-      <div style={{flex:2}} className="edit-surface-light-tone border-bottom:light">
+      <div className="horizontal-stack no-gap edit-surface toolbar border-bottom editor-tabs" role="tablist">
+        {mobileTabs.map((tab) => (
+          <div
+            key={tab}
+            role="tab"
+            aria-selected={mobileTab === tab}
+            className={`clickable ${mobileTab === tab ? "active" : ""}`}
+            onClick={() => setMobileTab(tab)}
+          >
+            {tab}
+            {tab === "console" && status?.state === "error" && <span className="red padded:left:smallest">•</span>}
+          </div>
+        ))}
+      </div>
+      <div
+        style={{ flex: 2 }}
+        className="edit-surface-light-tone border-bottom:light editor-panel editor-panel-code"
+        onFocus={() => setTyping(true)}
+        onBlur={() => setTyping(false)}
+      >
       <LSCodeEditor
         style={{ width: "100%", overflow: "visible"}}
         initialCode={currentCode}
@@ -261,12 +301,22 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
         errorList={status?.errors}
       />
       </div>
+      <div className="horizontal-stack no-gap edit-surface toolbar border-top symbol-row">
+        {symbolKeys.map((k) => (
+          <div key={k} className="clickable code-text" onMouseDown={(e) => e.preventDefault()} onClick={() => insertAtCursor(k)}>
+            {k}
+          </div>
+        ))}
+        <div className="clickable" onMouseDown={(e) => e.preventDefault()} onClick={() => runLS()}>
+          grow
+        </div>
+      </div>
       <GFXPropsCustomizer
         gfxProps={completeGfxProps(initGFXProps)}
         GFXPropsUpdated={updateCurrentGFXProps}
-        className="edit-surface-light-tone border-bottom grid gfx-controls "
+        className="edit-surface-light-tone border-bottom grid gfx-controls editor-panel editor-panel-controls"
       />
-      <LSConsole status={status} className={"edit-surface-gray-tone padded console-height code-text"} />
+      <LSConsole status={status} className={"edit-surface-gray-tone padded console-height code-text editor-panel editor-panel-console"} />
     </div>
   );
 };

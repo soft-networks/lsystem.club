@@ -30,7 +30,7 @@ export default class LSImageViewerBasic< S extends LSImageViewerBasicState = LSI
     super(props);
     //TODO: When to bind
     this.state = {
-      localScale: props.gfxProps.width / 600,
+      localScale: fitScale(props.gfxProps),
       localCenter: props.gfxProps.center
     } as S
   }
@@ -110,7 +110,7 @@ export default class LSImageViewerBasic< S extends LSImageViewerBasicState = LSI
     this.setState({ localCenter: [c[0] + dx / (s * p.width), c[1] + dy / (s * p.height)] });
   };
   resetView = () => {
-    this.setState({ localScale: this.props.gfxProps.width / 600, localCenter: this.props.gfxProps.center });
+    this.setState({ localScale: fitScale(this.props.gfxProps), localCenter: this.props.gfxProps.center });
   };
   componentDidUpdate(prevProps: LSImageViewerBasicProps) {
     if (this.props.gfxProps.center !== prevProps.gfxProps.center) {
@@ -119,7 +119,7 @@ export default class LSImageViewerBasic< S extends LSImageViewerBasicState = LSI
     if (this.props.gfxProps.width !== prevProps.gfxProps.width || this.props.gfxProps.height !== prevProps.gfxProps.height ) {
       if (this.p5Context) {
         this.p5Context.resizeCanvas(this.props.gfxProps.width, this.props.gfxProps.height);
-        this.setState({ localScale: this.props.gfxProps.width / 600})
+        this.setState({ localScale: fitScale(this.props.gfxProps)})
       } else {
         console.log("⛔️⛔️⛔️⛔️ tried resizing canvas but p5 context doesnt exist yet")
       }
@@ -222,4 +222,10 @@ export default class LSImageViewerBasic< S extends LSImageViewerBasicState = LSI
       </div>
     );
   }
+}
+
+// Drawings are made for a 600px square. Scale to the box's shorter side so the whole drawing fits
+// when the box is wider than it is tall (the drawing strip above the code on a phone).
+function fitScale(gfxProps: { width: number; height: number }) {
+  return Math.min(gfxProps.width, gfxProps.height) / 600;
 }
