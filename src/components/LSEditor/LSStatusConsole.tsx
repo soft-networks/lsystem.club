@@ -8,7 +8,16 @@ interface LSConsoleProps {
 
 interface StatusLog {
   timecode: string,
-  status: LSStatus
+  status: LSStatus,
+  repeats?: number
+}
+
+const MAX_LOG = 50;
+
+function sameStatus(a: LSStatus, b: LSStatus) {
+  if (a.state !== b.state || a.message !== b.message) return false;
+  const errs = (s: LSStatus) => (s.errors || []).map((e) => `${e.lineNum}:${e.error.message}`).join("|");
+  return errs(a) === errs(b);
 }
 
 const getNow = (): string => {
@@ -34,16 +43,27 @@ const LSConsole : React.FunctionComponent<LSConsoleProps> = ( {status, className
       if (status.state === "compiling") {
         setStatusLog([{timecode: getNow(), status}])
       } else {
-        setStatusLog((prev) => [...prev, { timecode: getNow(), status }]);
+        setStatusLog((prev) => {
+          // Live re-runs can repeat the same message while typing: refresh the last line instead
+          const last = prev[prev.length - 1];
+          if (last && sameStatus(last.status, status)) {
+            return [...prev.slice(0, -1), { timecode: getNow(), status, repeats: (last.repeats || 1) + 1 }];
+          }
+          return [...prev, { timecode: getNow(), status }].slice(-MAX_LOG);
+        });
       }
       
     }
   }, [status])
 
-  return <div className={className}> {statusLog.map((logStatus) => statusToEl(logStatus.status, logStatus.timecode, statusLog[statusLog.length - 1]) )} </div>
+  return <div className={className}> {statusLog.map((logStatus, i) => (
+    <React.Fragment key={i}>
+      {statusToEl(logStatus.status, logStatus.timecode, statusLog[statusLog.length - 1], logStatus.repeats)}
+    </React.Fragment>
+  ))} </div>
 }
 
-const statusToEl = (status: LSStatus | undefined, timecode: string, currentStatus: StatusLog) : JSX.Element => {
+const statusToEl = (status: LSStatus | undefined, timecode: string, currentStatus: StatusLog, repeats?: number) : JSX.Element => {
   let stringEl;
   
   if (!status) {
@@ -83,7 +103,7 @@ const statusToEl = (status: LSStatus | undefined, timecode: string, currentStatu
       break;
   }}
 let timecodeEl = timecode ? <span className="gray"> {timecode} </span> : "";
-  return <div className="horizontal-stack" > {timecodeEl} {stringEl} </div>
+  return <div className="horizontal-stack" > {timecodeEl} {stringEl} {repeats && repeats > 1 ? <span className="gray">×{repeats}</span> : ""} </div>
 }
 
 const ScrollingDots : React.FunctionComponent = ({}) => {

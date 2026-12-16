@@ -10,7 +10,7 @@ import {
   LSError,
   LSStatus,
 } from "../../lib/utils";
-import { createLSInWorker } from "../../lib/worker";
+import { LSRun, releaseLS, startLSRun } from "../../lib/worker";
 import LSConsole from "./LSStatusConsole";
 import LSCodeEditor from "./LSCodeEditor";
 import { GFXPropsCustomizer } from "./LSGFXEditor";
@@ -58,7 +58,6 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
   const [currentCode, setCurrentCode] = useState<string>(initializeCode);
   const lSystemNeedsReset = useRef<boolean>(true);
   const gfxPropsNeedsReset = useRef<boolean>(true);
-  const timer = useRef<number>();
   useHotkeys("ctrl+Enter, command+Enter", () => {runLS()});
 
   useEffect(() => {
@@ -80,40 +79,58 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
     }
   }, [currentCode, saveToLocalStorage]);
 
+  // Each run gets its own worker. A newer run cancels one still in flight (so long runs at high
+  // iterations don't queue up), and only the latest run's result is ever shown.
+  const currentRun = useRef<LSRun>();
   const createLSystem = useCallback(
     (lsProps) => {
-      // console.log("Gonna run current LS");
-      
-        timer.current = new Date().getMilliseconds();
-        setStatus({ state: "compiling" });
+      currentRun.current?.cancel();
+      const startedAt = performance.now();
+      setStatus({ state: "compiling" });
 
-        let timeoutCallback: NodeJS.Timeout; 
-        const timeoutTime = 120000;
-        const fn = new Promise(function (resolve, reject) {
-          timeoutCallback = setTimeout(() => {reject(new Error(`Timed out in ${timeoutTime/1000} seconds - try again with fewer iterations`))}, timeoutTime);
+      const run = startLSRun(lsProps);
+      currentRun.current = run;
+      const timeoutTime = 120000;
+      const timeout = setTimeout(() => {
+        if (currentRun.current !== run) return;
+        run.cancel();
+        setStatus({
+          state: "error",
+          errors: [{ lineNum: "global", error: new Error(`Timed out in ${timeoutTime / 1000} seconds - try again with fewer iterations`) }],
         });
-        Promise.race([fn, createLSInWorker(lsProps)])
-          .then((updatedLS) => {
-            if (isMounted.current) {
-              let timeTaken = Math.max(new Date().getMilliseconds() - (timer.current || new Date().getMilliseconds()),0);
-              setLSystem(updatedLS as LSystem);
-              setStatus({ state: "compiled", message: `in ${timeTaken} milliseconds` });
-            }
-          })
-          .catch((e) => {
-            console.log(e);
-            setStatus({ state: "error", errors: [{ lineNum: "global", error: e as Error }] });
-          })
-          .finally(() => clearTimeout(timeoutCallback));
+      }, timeoutTime);
+      run.promise
+        .then((updatedLS) => {
+          if (!isMounted.current || currentRun.current !== run) {
+            releaseLS(updatedLS); // superseded
+            return;
+          }
+          const timeTaken = Math.round(performance.now() - startedAt);
+          setLSystem(updatedLS);
+          setStatus({ state: "compiled", message: `in ${timeTaken} milliseconds` });
+        })
+        .catch((e) => {
+          if (currentRun.current !== run) return; // cancelled by a newer run
+          console.log(e);
+          setStatus({ state: "error", errors: [{ lineNum: "global", error: e as Error }] });
+        })
+        .finally(() => clearTimeout(timeout));
     },
     [setStatus]
   );
+
+  // Free the worker behind an L-system once a newer one replaces it, and on unmount
+  useEffect(() => {
+    return () => {
+      if (lSystem) releaseLS(lSystem);
+    };
+  }, [lSystem]);
+  useEffect(() => () => currentRun.current?.cancel(), []);
 
   const updateCurrentGFXProps = useCallback(
     (gfxPropUpdate: GFXProps) => {
       setGFXProps((prevProps) => {
         if (gfxPropUpdate.iterations !== undefined && gfxPropUpdate.iterations !== prevProps.iterations) {
-          console.log("Updating parent iterations", gfxPropUpdate.iterations)
           lSystemNeedsReset.current = true;
         } 
         gfxPropsNeedsReset.current = true;
@@ -167,9 +184,9 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
     }
   }, [createLSystem, currentCode, gfxProps.iterations]);
 
-  const runLS = useCallback(() => {
-    console.log("Time to run L-System");
+  const runLS = useCallback((auto = false) => {
     if (!gfxPropsNeedsReset.current && !lSystemNeedsReset.current) {
+      if (auto) return; // live re-run with nothing changed
       //The user has clicked RUN but nothing needs re-parsing, so just re-draw.
       onGFXPropsUpdate(gfxProps)
       setStatus({state: "redrawing"});
@@ -180,7 +197,6 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
       lSystemNeedsReset.current = false;
     } 
     if (gfxPropsNeedsReset.current) {
-      console.log("recreating GFX");
       onGFXPropsUpdate(gfxProps);
       gfxPropsNeedsReset.current = false;
     }
@@ -200,6 +216,15 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
     [setCurrentCode, runLS]
   );
 
+  // Live re-run: shortly after the code or a gfx control stops changing, run again.
+  // Parse errors only show in the console; the last good drawing stays up.
+  const latestRunLS = useRef(runLS);
+  latestRunLS.current = runLS;
+  useEffect(() => {
+    const t = setTimeout(() => latestRunLS.current(true), 300);
+    return () => clearTimeout(t);
+  }, [currentCode, gfxProps]);
+
   const copyCurrentCode = useCallback(() => {
     let copyString = window.location.origin + "/edit" + encodeParams(currentCode, gfxProps);
     //console.log("COPYING CURRENT CODE AND GFXPROPS to " + copyString, currentCode, gfxProps);
@@ -218,7 +243,7 @@ export const LSEditor: React.FunctionComponent<LSEditorProps> = ({
     <div className={`stack no-gap ${className}`}>
       <div className="horizontal-stack small edit-surface toolbar border-bottom">
         <div className="clickable" onClick={() => runLS()}>
-          grow<div className="gray subtext padded:left:smallest">(⌘+⏎)</div>
+          grow now<div className="gray subtext padded:left:smallest">(⌘+⏎)</div>
         </div>
         <div className="clickable" onClick={() => copyCurrentCode()}>
           share link
