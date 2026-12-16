@@ -55,6 +55,8 @@ export default class LSImageViewer2D extends LSImageViewerBasic {
       ctx.lineWidth = e.weight || 0.0001;
       ctx.beginPath();
       ctx.ellipse(e.x, e.y, Math.abs(e.d) / 2, Math.abs(e.d) / 2, 0, 0, Math.PI * 2);
+      // after a #, circles are filled with that color
+      if (e.color) { ctx.fillStyle = css(e.color); ctx.fill(); }
       ctx.stroke();
     }
     ctx.restore();

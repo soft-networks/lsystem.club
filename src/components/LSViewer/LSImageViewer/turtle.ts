@@ -31,7 +31,7 @@ export interface TurtleGeometry {
   segmentCount: number;
   runs: TurtleRun[];
   ellipses2D: { x: number; y: number; d: number; color: TurtleColor; weight: number }[];
-  /** 3D 'E' discs: size = diameter, fillHue = E(x,h) hue or NaN */
+  /** 3D 'E' discs: size = diameter, colored by the current # color (fillHue unused, NaN) */
   ellipses3D: TurtleInstances;
   /** 3D 'M' models: size = scale */
   models3D: TurtleInstances;
@@ -112,6 +112,23 @@ export function geometryBuffers(g: TurtleGeometry): ArrayBuffer[] {
 const DEG = Math.PI / 180;
 
 /** Same numeric-param rule the viewers used: a single numeric param overrides length/angle */
+/** nth param as a number, or undefined if missing / not a number */
+function numParam(params: ParamsValue | undefined, i: number): number | undefined {
+  if (!params || params[i] === undefined) return undefined;
+  const v = parseFloat(params[i] + "");
+  return isNaN(v) ? undefined : v;
+}
+
+/**
+ * #(hue, sat, bright): color for everything after it (lines and E fills).
+ * sat/bright default to 100. Plain # (no params) = back to black, unfilled.
+ */
+function parseColor(params: ParamsValue | undefined): TurtleColor {
+  const h = numParam(params, 0);
+  if (h === undefined) return undefined;
+  return [h, numParam(params, 1) ?? 100, numParam(params, 2) ?? 100];
+}
+
 function letterValue(params: ParamsValue | undefined): number | undefined {
   if (!params || params.length !== 1) return undefined;
   const v = parseFloat(params[0] + "");
@@ -195,20 +212,14 @@ export function interpret2D(axiom: Axiom, length: number, angle: number, strokeW
         if (s) [x, y, h, color, weight] = s;
         break;
       }
-      case "E": ellipses2D.push({ x, y, d: l, color, weight }); break;
-      case "!": weight = l; break;
-      case "#": {
-        if (!l) color = undefined;
-        else {
-          const p = letter.params;
-          color = [
-            p && p[0] ? parseFloat(p[0] as string) : 0,
-            p && p[1] ? parseFloat(p[1] as string) : 100,
-            p && p[2] ? parseFloat(p[2] as string) : 100,
-          ];
-        }
+      case "E": {
+        // E or E(size): circle whose bottom sits on the turtle, extending forward
+        const d = numParam(letter.params, 0) ?? length;
+        ellipses2D.push({ x: x + Math.cos(h) * d / 2, y: y + Math.sin(h) * d / 2, d, color, weight });
         break;
       }
+      case "!": weight = l; break;
+      case "#": color = parseColor(letter.params); break;
     }
   }
   runs.finish();
@@ -285,12 +296,16 @@ export function interpret3D(axiom: Axiom, length: number, angle: number, strokeW
         rotate(m, Math.random() * a, 0, 0, 1);
         break;
       case "E": {
-        const p = letter.params;
-        ellipses3D.push(m, l, p && p[1] ? parseFloat(p[1] as string) : NaN, color, weight);
+        // E or E(size): size only; color comes from the last #.
+        // The disc's bottom sits on the turtle, extending forward.
+        const d = numParam(letter.params, 0) ?? length;
+        const c = m.slice();
+        forward(c, d / 2);
+        ellipses3D.push(c, d, NaN, color, weight);
         break;
       }
       case "!": weight = l; break;
-      case "#": color = [l, 100, 100]; break;
+      case "#": color = parseColor(letter.params); break;
       case "M": {
         const p = letter.params;
         models3D.push(m, p && p[0] ? parseFloat(p[0] as string) : 0.1, NaN, color, weight);
