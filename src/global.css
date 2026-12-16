@@ -544,3 +544,143 @@ a , a:visited{
   height: 15ch;
   overflow-y: auto;
 }
+/* EDITOR: desktop keeps the side-by-side layout. The tabs and symbol row only show on phones. */
+.editor-viewer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.editor-viewer > .stack {
+  flex: 1;
+  min-height: 0;
+}
+.editor-tabs, .symbol-row {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .hide-on-mobile {
+    display: none !important;
+  }
+  /* Only the editor page sets --visible-height; elsewhere this is plain 100vh */
+  .full-bleed {
+    height: var(--visible-height, 100vh);
+  }
+  .full-bleed > div:last-child {
+    min-height: 0;
+  }
+
+  /* Drawing on top, editor below */
+  .editor-layout {
+    flex-direction: column;
+  }
+  .editor-layout > * {
+    max-width: 100%;
+    flex-basis: auto;
+  }
+  .editor-layout > .editor-viewer {
+    order: -1;
+    flex: 0 0 42%;
+    border-bottom: 1px solid var(--black);
+  }
+  /* While typing code the drawing shrinks to a strip so the code stays in view */
+  .editor-layout.is-typing > .editor-viewer {
+    flex-basis: 96px;
+  }
+  .editor-layout.is-typing > .editor-viewer .toolbar {
+    display: none;
+  }
+  .editor-viewer .toolbar {
+    flex-wrap: wrap;
+    white-space: normal !important;
+  }
+  .editor-viewer .toolbar > * {
+    padding-top: var(--s-1);
+    padding-bottom: var(--s-1);
+  }
+  .editor-layout > .ls-editor {
+    flex: 1;
+    min-height: 0;
+    border-right: none;
+  }
+
+  /* Code, controls and console become tabs */
+  .ls-editor .editor-tabs {
+    display: flex;
+  }
+  .editor-tabs > * {
+    flex: 1;
+    justify-content: center;
+    padding: var(--s0) 0 !important;
+    border-right: 1px solid var(--black);
+  }
+  .editor-tabs > *:last-child {
+    border-right: none;
+  }
+  .editor-tabs > .active {
+    background: #F4FFFD;
+    font-weight: 600;
+  }
+  .ls-editor .editor-panel {
+    display: none;
+  }
+  .ls-editor.mobile-tab-code .editor-panel-code,
+  .ls-editor.mobile-tab-controls .editor-panel-controls,
+  .ls-editor.mobile-tab-console .editor-panel-console {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    overflow-y: auto;
+    border-bottom: none;
+  }
+
+  /* grow / share link / save to favorites move to the bottom, in thumb reach */
+  .ls-editor .editor-actions {
+    order: 10;
+    border-bottom: none;
+    border-top: 1px solid var(--black);
+  }
+  .ls-editor.is-typing .editor-actions {
+    display: none;
+  }
+  .ls-editor.is-typing .symbol-row {
+    display: flex;
+    order: 11;
+  }
+  .symbol-row > * {
+    flex: 1;
+    justify-content: center;
+    padding: var(--s-1) 0 !important;
+    border-right: 1px solid var(--gray);
+  }
+  .symbol-row > *:last-child {
+    flex: 2;
+    border-right: none;
+    border-left: 1px solid var(--black);
+  }
+
+  /* Long productions wrap instead of scrolling sideways (same rule on the text and its highlight so the caret lines up) */
+  .editor-panel-code textarea,
+  .editor-panel-code pre {
+    word-break: break-all !important;
+  }
+  .editor-panel-code .code-line-offset {
+    width: calc(100% - 4ch) !important;
+  }
+
+  /* Controls: one per row */
+  .gfx-controls.grid > * {
+    flex-basis: 100%;
+    padding-left: var(--s0);
+  }
+  .gfx-controls > *:nth-child(odd) {
+    border-right: none;
+  }
+  .gfx-controls > *:last-child {
+    border-bottom: 1px solid var(--gray);
+  }
+  .gfx-controls input {
+    font-size: var(--s0);
+  }
+}

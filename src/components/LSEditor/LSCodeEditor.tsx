@@ -44,7 +44,8 @@ const LSCodeEditor: React.FunctionComponent<CodeEditorProps> = ({ initialCode , 
       padding={10}
       className={className}       
       tabIndex={tabIndex}
-      autoFocus
+      // On a phone, focusing on load would throw the keyboard up over the drawing
+      autoFocus={!window.matchMedia("(max-width: 600px)").matches}
     />
   );
 };

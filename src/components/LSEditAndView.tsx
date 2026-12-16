@@ -12,7 +12,7 @@ import { LSViewer } from "./LSViewer";
 interface LSEditorState {
   LSystem: LSystem | undefined,
   gfxProps?: GFXProps
-  
+  typing?: boolean
 }
 interface LSEditorProps {
   initCode?: string
@@ -34,9 +34,28 @@ export default class LSEditAndView extends React.Component<LSEditorProps, LSEdit
   onGFXPropsUpdated = (gfxProps: GFXProps) => {
       this.setState({gfxProps: gfxProps});
   }
+  // On phones the keyboard covers the bottom of the page without resizing it, so size the editor
+  // to the visible area (--visible-height) to keep the code and the symbol row above the keyboard.
+  onVisibleResize = () => {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      document.documentElement.style.setProperty("--visible-height", `${vv.height}px`);
+      window.scrollTo(0, 0);
+  }
+  componentDidMount() {
+      this.onVisibleResize();
+      window.visualViewport?.addEventListener("resize", this.onVisibleResize);
+  }
+  componentWillUnmount() {
+      window.visualViewport?.removeEventListener("resize", this.onVisibleResize);
+      document.documentElement.style.removeProperty("--visible-height");
+  }
+  onTypingChange = (typing: boolean) => {
+      this.setState({typing});
+  }
   render() {
       return (
-        <div className="side-by-side" style={{ height: "100%", maxHeight: "100%" }}>
+        <div className={`side-by-side editor-layout ${this.state.typing ? "is-typing" : ""}`} style={{ height: "100%", maxHeight: "100%" }}>
           <LSEditor
             onLSReset={this.onLSReset}
             onLSIterated={this.onLSIterated}
@@ -46,7 +65,9 @@ export default class LSEditAndView extends React.Component<LSEditorProps, LSEdit
             key={this.props.initCode || "default-editor"}
             saveToLocalStorage={this.props.saveToLocalStorage}
             className="border-right"
+            onTypingChange={this.onTypingChange}
           />
+          <div className="editor-viewer">
           {this.state.LSystem ? (
             <LSViewer
               key="image-viewer"
@@ -59,6 +80,7 @@ export default class LSEditAndView extends React.Component<LSEditorProps, LSEdit
           ) : (
             <div>No-LSystem yet</div>
           )}
+          </div>
         </div>
       );
     }
